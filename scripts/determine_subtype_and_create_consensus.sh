@@ -8,12 +8,14 @@ echo "must supply 3 arguments. R1 fastq, R2 fastq, outputdir, e.g.
 "
 fi
 
-R1=$1
-R2=$2
-output_path=$3
+R1=$(realpath $1)
+R2=$(realpath $2)
+output_path=$(realpath $3)
 sample=$(basename $R1)
 sample=${sample/_R1_001.fastq.gz/}
+sample=${sample/1.fastq.gz/}
 echo "sample name is $sample"
+echo "output path is $output_path"
 
 mkdir -p $output_path
 scriptfile="$0"
@@ -23,8 +25,9 @@ top_dir=$PWD
 
 flu_ref=$top_dir/reference_fastas/combined/combined.fasta
 subtype_dir=$top_dir/reference_fastas/subtypes
-# this simple file shows which accessions are HANA; its these we count to guess the subtype, not the other segments
-HANA_segments=$top_dir/inputs/HaNa_accession_table.tsv
+# these simple files shows which accessions are HA or NA; its these we count to guess the subtype, not the other segments
+HA_segments=$top_dir/inputs/Ha_accession_table.tsv
+NA_segments=$top_dir/inputs/Na_accession_table.tsv
 
 source activate $top_dir/envs/bwa
 bwa index $flu_ref
@@ -59,12 +62,22 @@ samtools idxstats ${output_path}/${sample}_Influenza_A.bam | awk '{print $1, $3}
 echo "join tables"
 awk 'NR==FNR {reads[$1]=$2; next} {print $0, reads[$1]}' ${sample}_read_counts.txt ${sample}_coverage_stats.txt > ${sample}_coverage_with_reads.txt
 
-# count just the HaNa read mappings
-echo "subset and count the HaNa segments per subtype"
-awk 'NR==FNR {subtype[$1]=$2; next} ($1 in subtype) {reads[subtype[$1]] += $7} END {for (s in reads) print s, reads[s]}' $HANA_segments ${sample}_coverage_with_reads.txt > ${sample}_subtypes_with_HANA_reads.txt
+# count just the Ha read mappings
+echo "subset and count the Ha segments per subtype"
+awk 'NR==FNR {subtype[$1]=$2; next} ($1 in subtype) {reads[subtype[$1]] += $7} END {for (s in reads) print s, reads[s]}' $HA_segments ${sample}_coverage_with_reads.txt | \
+    sort -k2,2nr > ${sample}_subtypes_with_HA_reads.txt
+awk 'NR==FNR {subtype[$1]=$2; next} ($1 in subtype) {reads[subtype[$1]] += $7} END {for (s in reads) print s, reads[s]}' $NA_segments ${sample}_coverage_with_reads.txt | \
+    sort -k2,2nr > ${sample}_subtypes_with_NA_reads.txt
 
-subtypes_to_map=($(cut -f1 -d" " ${sample}_subtypes_with_HANA_reads.txt))
-echo "got hits to HaNa in following subtype(s): ${subtypes_to_map[@]}"
+# ideally we map more than the top if there was > 1 hit, but for now, just do the top hit
+HA_tophit=($(head -1 ${sample}_subtypes_with_HA_reads.txt | \
+        cut -f1 -d" "))
+NA_tophit=($(head -1 ${sample}_subtypes_with_NA_reads.txt | \
+        cut -f1 -d" "))
+        
+subtypes_to_map=${HA_tophit}${NA_tophit}
+
+echo "top hit to HaNa was in following subtype: ${subtypes_to_map[@]}"
 
 ## Map them
 source activate $top_dir/envs/bwa

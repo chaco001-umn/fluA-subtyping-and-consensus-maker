@@ -44,13 +44,13 @@ cd reference_fastas
 n_accessions=$(cat ../inputs/Influenza_A_accessions.tsv | wc -l)
 n_fastas=$(find "$top_dir/reference_fastas/" -maxdepth 1 -type f -name "*.fasta" | wc -l)
 if [ ! "$n_accessions" == "$n_fastas" ]; then
-    rm -R $top_dir/reference_fastas/*
     echo "downloading Influenza A reference fastas..."
     
     while IFS=$'\t' read -r accession subtype segment name; do
-        echo "Accession: $accession, Subtype: $subtype, Segment: $segment, Name: $name"
-        efetch -db nuccore -id "$accession" -format fasta > "${accession}_${subtype}_${segment}.fasta"
-    
+        if [ ! -f "${accession}_${subtype}_${segment}.fasta" ]; then
+            echo "Accession: $accession, Subtype: $subtype, Segment: $segment, Name: $name"
+            efetch -db nuccore -id "$accession" -format fasta > "${accession}_${subtype}_${segment}.fasta"
+        fi
     done < ../inputs/Influenza_A_accessions.tsv
 fi
 
@@ -62,13 +62,16 @@ fi
 
 echo "if not done yet, making each subtype's fasta"
 subtypes=($(cut -f2 $top_dir/inputs/Influenza_A_accessions.tsv | sort | uniq))
+subtype_ref_to_use=$top_dir/inputs/Influenza_A_single_subtype_accessions.tsv
 n_subtypes=${#subtypes[@]}
 mkdir -p $top_dir/reference_fastas/subtypes/
 n_subtype_fastas=$(find "$top_dir/reference_fastas/subtypes/" -maxdepth 1 -type f -name "*.fasta" | wc -l)
 if [ ! "$n_subtype_fastas" == "$n_subtypes" ]; then
     for subtype in ${subtypes[@]}; do
         echo "concatenating acccession for subtype $subtype"
-        cat $top_dir/reference_fastas/*${subtype}*.fasta | grep -v '^$' > $top_dir/reference_fastas/subtypes/${subtype}.fasta
+        awk -v subtype="$subtype" '$2 == subtype {print $1 "_" $2 "_" $3 ".fasta"}' "$subtype_ref_to_use" > "${subtype}_file_list.txt"
+        cat $(<"${subtype}_file_list.txt") | grep -v '^$' > $top_dir/reference_fastas/subtypes/${subtype}.fasta
+        rm ""${subtype}_file_list.txt""
     done
 fi
 
@@ -80,3 +83,10 @@ fastas=($(find "$top_dir/reference_fastas/subtypes/" -maxdepth 1 -type f -name "
 for fasta in ${fastas[@]}; do
     bwa index $fasta
 done
+
+# make the table with just the HA, then just the NA segments
+awk '$3 == 4 {gsub(/N[0-9]+/, "", $2); print $1 "\t" $2 "\t" $3 "\t" $4}' $top_dir/inputs/Influenza_A_accessions.tsv | \
+    cut -f1-2 > $top_dir/inputs/Ha_accession_table.tsv
+    
+awk '$3 == 6 {gsub(/H[0-9]+/, "", $2); print $1 "\t" $2 "\t" $3 "\t" $4}' $top_dir/inputs/Influenza_A_accessions.tsv | \
+    cut -f1-2 > $top_dir/inputs/Na_accession_table.tsv
