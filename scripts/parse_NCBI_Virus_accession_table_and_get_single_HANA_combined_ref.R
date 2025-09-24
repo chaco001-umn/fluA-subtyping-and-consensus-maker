@@ -11,8 +11,8 @@ library(tidyr)
 # tossed and no classifications to be had. 
 ###
 
-metadata = read_tsv("./influenza_a_subtyping_and_consensus/inputs/NCBI_Virus_influenza_A_complete.tsv")
-refseq = read_tsv("./influenza_a_subtyping_and_consensus/inputs/initial_Influenza_A_accessions.tsv",
+metadata = read_tsv("./inputs/NCBI_Virus_influenza_A_complete.tsv")
+refseq = read_tsv("./inputs/initial_Influenza_A_accessions.tsv",
                   col_names = c("Accession","Genotype","Segment","Organism_Name"))
 metadata = metadata %>%
   select(Accession, Genotype, Organism_Name, Segment) %>%
@@ -50,7 +50,7 @@ Nx = single_acc %>% filter(Segment == 6)
 #### this step has to be done AFTER initialize_pipeline.sh has been run,
 #### because it relies on downloaded fastas. 
 
-output_file= "./influenza_a_subtyping_and_consensus/reference_fastas/combined/combined_oneper.fasta"
-files = paste0("./influenza_a_subtyping_and_consensus/reference_fastas/", single_acc$filename)
+output_file= "./reference_fastas/combined/combined_oneper.fasta"
+files = paste0("./reference_fastas/", single_acc$filename)
 all_lines <- unlist(lapply(files, readLines))
 writeLines(all_lines, output_file)

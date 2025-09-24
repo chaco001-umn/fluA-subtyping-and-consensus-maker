@@ -32,6 +32,12 @@ if [ ! -d "$envs_dir/samtools" ]; then
     conda create -p "$envs_dir/samtools" -y samtools || { echo "Failed to create samtools env"; exit 1; }
 fi
 
+# Create R environment
+if [ ! -d "$envs_dir/R" ]; then
+    echo "Creating R environment..."
+    conda create -p "$envs_dir/R" -y r-base r-readr r-tidyr r-dplyr r-stringr || { echo "Failed to create R env"; exit 1; }
+fi
+
 
 
 ### now grab the reference accessions
@@ -90,3 +96,11 @@ awk '$3 == 4 {gsub(/N[0-9]+/, "", $2); print $1 "\t" $2 "\t" $3 "\t" $4}' $top_d
     
 awk '$3 == 6 {gsub(/H[0-9]+/, "", $2); print $1 "\t" $2 "\t" $3 "\t" $4}' $top_dir/inputs/Influenza_A_accessions.tsv | \
     cut -f1-2 > $top_dir/inputs/Na_accession_table.tsv
+    
+### Now parse down to a reduced combined reference
+
+cd ${top_dir}
+
+source activate ${envs_dir}/R
+
+Rscript ./scripts/parse_NCBI_Virus_accession_table_and_get_single_HANA_combined_ref.R
