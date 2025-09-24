@@ -2,6 +2,7 @@ rm(list = ls())
 library(readr)
 library(dplyr)
 library(stringr)
+library(tidyr)
 
 metadata = read_tsv("./influenza_a_subtyping_and_consensus/inputs/NCBI_Virus_influenza_A_complete.tsv")
 refseq = read_tsv("./influenza_a_subtyping_and_consensus/inputs/initial_Influenza_A_accessions.tsv",
@@ -41,6 +42,21 @@ subtype_organisms = metadata %>%
             ) %>%
   ungroup() %>%
   pull(Organism_Name)
+
+#### make just an HANA list, with just one H and one N per subtype
+
+metadata %>%
+  filter(Segment %in% c(4,6)) %>% 
+  extract(Genotype, into = c("H", "N"), regex = "H([0-9]+)N([0-9]+)",remove = FALSE) %>%
+  mutate(seg_number = as.numeric(ifelse(Segment == 4, H, N))) %>% 
+  arrange(desc(source)) %>%
+  group_by(Segment, seg_number) %>%
+  summarize(Accession = first(Accession),
+            Genotype = first(Genotype),
+            Organism_Name = first(Organism_Name),
+            source = first(source)) %>%
+  ungroup() %>%
+  arrange(Segment, seg_number) %>% print(n = Inf)
 
 metadata %>%
   select(Accession, Genotype, Segment, Organism_Name) %>%

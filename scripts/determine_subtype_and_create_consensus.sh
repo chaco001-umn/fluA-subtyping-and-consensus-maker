@@ -1,11 +1,12 @@
 #!/bin/bash
 
-
+module load miniforge
 
 if [ "$3" == "" ]; then
 echo "must supply 3 arguments. R1 fastq, R2 fastq, outputdir, e.g.
 ./determine_subtype_and_create_consensus.sh /scratch.global/chaco001/02202025_results/kraken2_standard/taxon_reads/MK_01222025_2_S44_L001_Influenza_A_11320_R1_001.fastq.gz /scratch.global/chaco001/02202025_results/kraken2_standard/taxon_reads/MK_01222025_2_S44_L001_Influenza_A_11320_R2_001.fastq.gz /scratch.global/chaco001/02202025_results/influenza_a
 "
+exit 1
 fi
 
 R1=$(realpath $1)
@@ -18,12 +19,13 @@ echo "sample name is $sample"
 echo "output path is $output_path"
 
 mkdir -p $output_path
-scriptfile="$0"
-script_path=$(dirname "$(realpath "$scriptfile")")
-cd "$script_path/.."
-top_dir=$PWD
+script_path=/home/osbor026/shared/RI_analysis/wastewater_genome_pipeline/influenza_a_subtyping_and_consensus/scripts
+top_dir=/home/osbor026/shared/RI_analysis/wastewater_genome_pipeline/influenza_a_subtyping_and_consensus
 
-flu_ref=$top_dir/reference_fastas/combined/combined.fasta
+cd ${top_dir}
+
+# combined_oneper.fasta has only one accession per Hx and per Nx, to avoid cross-mapping to,e.g., multiple H1s
+flu_ref=$top_dir/reference_fastas/combined/combined_oneper.fasta
 subtype_dir=$top_dir/reference_fastas/subtypes
 # these simple files shows which accessions are HA or NA; its these we count to guess the subtype, not the other segments
 HA_segments=$top_dir/inputs/Ha_accession_table.tsv
@@ -58,6 +60,8 @@ samtools view -bS -F 0x900 -q 30 ${output_path}/${sample}_Influenza_A.sam | \
 samtools index ${output_path}/${sample}_Influenza_A.bam
 samtools idxstats ${output_path}/${sample}_Influenza_A.bam | awk '{print $1, $3}' > ${sample}_read_counts.txt
 
+
+
 # Join both tables on reference name
 echo "join tables"
 awk 'NR==FNR {reads[$1]=$2; next} {print $0, reads[$1]}' ${sample}_read_counts.txt ${sample}_coverage_stats.txt > ${sample}_coverage_with_reads.txt
@@ -77,7 +81,19 @@ NA_tophit=($(head -1 ${sample}_subtypes_with_NA_reads.txt | \
         
 subtypes_to_map=${HA_tophit}${NA_tophit}
 
-echo "top hit to HaNa was in following subtype: ${subtypes_to_map[@]}"
+echo "top HA hit: ${HA_tophit}"
+echo "top NA hit: ${NA_tophit}"
+
+if [ "$HA_tophit" == "" ]; then
+    echo "no reads mapped to HA, skipping consensus generation and exiting..."
+    exit 0
+fi
+if [ "$NA_tophit" == "" ]; then
+    echo "no reads mapped to NA, skipping consensus generation and exiting..."
+    exit 0
+fi
+
+echo "mapping to following subtype: ${subtypes_to_map[@]}"
 
 ## Map them
 source activate $top_dir/envs/bwa
@@ -96,5 +112,10 @@ for subtype in ${subtypes_to_map[@]};do
     samtools consensus -m simple -q -c 0.51 -o ${output_path}/${sample}_${subtype}_consensus.fasta ${output_path}/${sample}_${subtype}.bam
 done
 
+## remove intermediate files
+rm ${output_path}/${sample}_Influenza_A.sam
+rm ${output_path}/${sample}_Influenza_A.bam
+rm ${output_path}/${sample}_Influenza_A.bam.bai
 
+echo "done making fluA consensus!"
 
